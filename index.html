@@ -1,0 +1,456 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Order Summary — Upload &amp; Analyze</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#0F1A24; --panel:#16232F; --panel-2:#1C2C3A; --line:#263B4C;
+    --ink:#E7EEF3; --ink-dim:#8CA3B4;
+    --amber:#E8A33D; --maya:#4FA3E3; --shrus:#E8A33D;
+    --green:#57B894; --red:#E06565;
+    --mono:'JetBrains Mono','Consolas',monospace; --sans:'Inter',-apple-system,'Segoe UI',sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0; background:var(--bg); color:var(--ink); font-family:var(--sans); font-size:14px;}
+  .wrap{max-width:1180px; margin:0 auto; padding:28px 20px 60px;}
+
+  header{display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:22px; flex-wrap:wrap; gap:14px;}
+  .brand-mark{display:flex; align-items:center; gap:12px;}
+  .brand-mark .dot{width:10px;height:10px;border-radius:50%;background:var(--green); box-shadow:0 0 8px var(--green);}
+  h1{font-size:20px; font-weight:700; margin:0;}
+  .sub{color:var(--ink-dim); font-size:12.5px; margin-top:4px; font-family:var(--mono);}
+
+  /* Upload zone */
+  #dropzone{
+    border:2px dashed var(--line); border-radius:12px; padding:40px 20px;
+    text-align:center; cursor:pointer; transition:.15s; background:var(--panel);
+  }
+  #dropzone:hover, #dropzone.drag{border-color:var(--maya); background:var(--panel-2);}
+  #dropzone .icon{font-size:34px; margin-bottom:10px;}
+  #dropzone .title{font-size:15px; font-weight:600; margin-bottom:4px;}
+  #dropzone .hint{color:var(--ink-dim); font-size:12.5px;}
+  #fileInput{display:none;}
+  #fileName{margin-top:10px; font-family:var(--mono); font-size:12px; color:var(--maya);}
+  #errBox{
+    display:none; background:rgba(224,101,101,.1); border:1px solid rgba(224,101,101,.4);
+    color:var(--red); padding:10px 14px; border-radius:8px; margin-top:12px; font-size:12.5px;
+  }
+
+  #results{display:none;}
+
+  .stat-row{display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin:20px 0;}
+  @media(max-width:760px){ .stat-row{grid-template-columns:repeat(2,1fr) !important;} }
+  .stat{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; position:relative; overflow:hidden;}
+  .stat .label{color:var(--ink-dim); font-size:11px; text-transform:uppercase; letter-spacing:.08em;}
+  .stat .val{font-size:26px; font-weight:700; font-family:var(--mono); margin-top:4px;}
+  .stat.maya .val{color:var(--maya);} .stat.shrus .val{color:var(--shrus);}
+  .stat .bar{position:absolute; left:0; bottom:0; height:3px; width:100%; background:var(--line);}
+  .stat.maya .bar{background:var(--maya);} .stat.shrus .bar{background:var(--shrus);}
+
+  .panel{background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-bottom:16px;}
+  .panel h2{font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--ink-dim); margin:0 0 12px;}
+
+  .chart-row{display:flex; align-items:center; gap:10px; margin-bottom:9px;}
+  .chart-row .name{width:110px; font-size:12.5px; font-family:var(--mono);}
+  .chart-row .track{flex:1; height:18px; background:var(--panel-2); border-radius:4px; overflow:hidden; display:flex;}
+  .chart-row .seg.maya{background:var(--maya);} .chart-row .seg.shrus{background:var(--shrus);}
+  .chart-row .count{width:50px; text-align:right; font-family:var(--mono); font-size:12px; color:var(--ink-dim);}
+  .legend{display:flex; gap:16px; margin-top:10px; font-size:11.5px; color:var(--ink-dim);}
+  .legend span{display:inline-flex; align-items:center; gap:6px;}
+  .legend i{width:9px;height:9px;border-radius:2px;display:inline-block;}
+  .legend .lm{background:var(--maya);} .legend .ls{background:var(--shrus);}
+
+  table{width:100%; border-collapse:collapse; font-size:13px;}
+  thead th{text-align:left; padding:9px 10px; color:var(--ink-dim); font-weight:600; font-size:11px;
+    text-transform:uppercase; letter-spacing:.05em; border-bottom:1px solid var(--line); white-space:nowrap;}
+  tbody td{padding:8px 10px; border-bottom:1px solid var(--line); font-family:var(--mono); white-space:nowrap;}
+  tbody tr:hover{background:var(--panel-2);}
+  .badge{display:inline-block; padding:2px 8px; border-radius:20px; font-size:11px; font-family:var(--sans); font-weight:600;}
+  .b-maya{background:rgba(79,163,227,.15); color:var(--maya); border:1px solid rgba(79,163,227,.35);}
+  .b-shrus{background:rgba(232,163,61,.15); color:var(--shrus); border:1px solid rgba(232,163,61,.35);}
+  .table-wrap{overflow-x:auto; border:1px solid var(--line); border-radius:10px;}
+  .reset-link{color:var(--ink-dim); font-size:12px; cursor:pointer; text-decoration:underline;}
+  .reset-link:hover{color:var(--ink);}
+  .status-dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:6px;}
+  .st-shipped{background:var(--green);} .st-pick{background:var(--maya);} .st-packed{background:var(--amber);}
+  .st-part{background:#C98BD9;} .st-alloc{background:#8CA3B4;} .st-deliv{background:#57B894;}
+  .st-cancel{background:var(--red);} .st-conf{background:#8CA3B4;} .st-other{background:#8CA3B4;}
+  .log-scroll{max-height:420px; overflow-y:auto;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <div class="brand-mark"><span class="dot"></span><h1>Order Summary</h1></div>
+      <div class="sub">Upload your export — get a date-wise breakdown instantly</div>
+    </div>
+    <div class="sub" id="fileNameTop"></div>
+  </header>
+
+  <div id="uploadStage">
+    <div id="dropzone">
+      <div class="icon">📄</div>
+      <div class="title">Drop your Excel file here, or click to browse</div>
+      <div class="hint">.xlsx / .xls / .csv — expects columns: Order No, ExternOrderNo, OrderDate, Status</div>
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+      <div id="fileName"></div>
+    </div>
+    <div id="errBox"></div>
+  </div>
+
+  <div id="results">
+    <div class="stat-row" style="grid-template-columns:repeat(5,1fr);">
+      <div class="stat"><div class="label">Total Orders (Unique ExternOrderNo)</div><div class="val" id="stTotal">0</div><div class="bar"></div></div>
+      <div class="stat maya"><div class="label">Maya (Order No starts "M1")</div><div class="val" id="stMaya">0</div><div class="bar"></div></div>
+      <div class="stat shrus"><div class="label">Shrus (M0 + S0 + others)</div><div class="val" id="stShrus">0</div><div class="bar"></div></div>
+      <div class="stat"><div class="label">Duplicate ExternOrderNo Removed</div><div class="val" id="stDup">0</div><div class="bar"></div></div>
+      <div class="stat"><div class="label">Excluded (Extern "G...")</div><div class="val" id="stExcl">0</div><div class="bar"></div></div>
+    </div>
+
+    <div class="panel">
+      <h2>Status Breakdown — by Brand</h2>
+      <div id="statusChart"></div>
+      <div class="legend"><span><i class="lm"></i>Maya</span><span><i class="ls"></i>Shrus</span></div>
+    </div>
+
+    <div class="panel">
+      <h2>Overall Completed vs Pending</h2>
+      <div class="sub" style="margin-bottom:12px;">Completed = Shipped complete + Delivered + Packed &nbsp;·&nbsp; Pending = Pick complete + Part Picked + Allocated + Part Allocated</div>
+      <div class="stat-row" style="grid-template-columns:repeat(3,1fr); margin:0 0 14px;">
+        <div class="stat" style="border-color:var(--green);"><div class="label">Overall Completed</div><div class="val" id="stCompleted" style="color:var(--green);">0</div><div class="bar" style="background:var(--green);"></div></div>
+        <div class="stat" style="border-color:var(--amber);"><div class="label">Pending</div><div class="val" id="stPending" style="color:var(--amber);">0</div><div class="bar" style="background:var(--amber);"></div></div>
+        <div class="stat"><div class="label">Other (Cancelled/Confirmed)</div><div class="val" id="stOther">0</div><div class="bar"></div></div>
+      </div>
+      <div id="groupChart"></div>
+      <div class="legend"><span><i class="lm"></i>Maya</span><span><i class="ls"></i>Shrus</span></div>
+    </div>
+
+    <div class="panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
+        <h2 style="margin:0;">Date-wise Order Count</h2>
+        <select id="statusFilter" style="background:var(--panel-2); border:1px solid var(--line); color:var(--ink); padding:7px 10px; border-radius:8px; font-size:12.5px;">
+          <option value="">All Status</option>
+        </select>
+      </div>
+      <div id="dateChart"></div>
+      <div class="legend"><span><i class="lm"></i>Maya</span><span><i class="ls"></i>Shrus</span></div>
+    </div>
+
+    <div class="panel">
+      <h2>Date-wise Summary Table</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Order Date</th><th>Maya</th><th>Shrus</th><th>Total</th></tr></thead>
+          <tbody id="dateTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Order Log</h2>
+      <div class="table-wrap">
+        <div class="log-scroll">
+        <table>
+          <thead><tr><th>Order No</th><th>Extern No</th><th>Order Date</th><th>Status</th><th>Brand</th></tr></thead>
+          <tbody id="logTbody"></tbody>
+        </table>
+        </div>
+      </div>
+      <div class="sub" id="logCount" style="margin-top:8px;"></div>
+    </div>
+
+    <div style="text-align:right;"><span class="reset-link" id="resetBtn">Upload a different file</span></div>
+  </div>
+
+</div>
+
+<script>
+const statusClass = {
+  'Shipped complete':'st-shipped','Pick complete':'st-pick','Packed':'st-packed',
+  'Part Picked':'st-part','Part Allocated':'st-part','Allocated':'st-alloc',
+  'Delivered':'st-deliv','Cancelled':'st-cancel','Confirmed':'st-conf'
+};
+
+const COMPLETED_STATUSES = ['Shipped complete','Delivered','Packed'];
+const PENDING_STATUSES = ['Pick complete','Part Picked','Allocated','Part Allocated'];
+function statusGroup(status){
+  if(COMPLETED_STATUSES.includes(status)) return 'Overall Completed';
+  if(PENDING_STATUSES.includes(status)) return 'Pending';
+  return 'Other';
+}
+
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const errBox = document.getElementById('errBox');
+
+dropzone.addEventListener('click', ()=>fileInput.click());
+dropzone.addEventListener('dragover', e=>{e.preventDefault(); dropzone.classList.add('drag');});
+dropzone.addEventListener('dragleave', ()=>dropzone.classList.remove('drag'));
+dropzone.addEventListener('drop', e=>{
+  e.preventDefault(); dropzone.classList.remove('drag');
+  if(e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', e=>{
+  if(e.target.files.length) handleFile(e.target.files[0]);
+});
+document.getElementById('resetBtn').addEventListener('click', ()=>{
+  document.getElementById('results').style.display='none';
+  document.getElementById('uploadStage').style.display='block';
+  document.getElementById('fileNameTop').textContent='';
+  fileInput.value='';
+  CLEAN = [];
+});
+
+function showError(msg){
+  errBox.style.display='block';
+  errBox.textContent = msg;
+}
+
+function handleFile(file){
+  errBox.style.display='none';
+  document.getElementById('fileName').textContent = 'Loading: ' + file.name;
+  const reader = new FileReader();
+  reader.onload = (e)=>{
+    try{
+      const data = new Uint8Array(e.target.result);
+      const wb = XLSX.read(data, {type:'array', cellDates:true});
+      const sheetName = wb.SheetNames[0];
+      const sheet = wb.Sheets[sheetName];
+      const rows = XLSX.utils.sheet_to_json(sheet, {defval:''});
+      processRows(rows, file.name);
+    }catch(err){
+      showError('Could not read this file: ' + err.message);
+    }
+  };
+  reader.onerror = ()=> showError('Failed to load the file.');
+  reader.readAsArrayBuffer(file);
+}
+
+function findKey(row, candidates){
+  const keys = Object.keys(row);
+  for(const c of candidates){
+    const hit = keys.find(k => k.trim().toLowerCase() === c.toLowerCase());
+    if(hit) return hit;
+  }
+  return null;
+}
+
+function toDateStr(val){
+  if(val instanceof Date && !isNaN(val)) return fmtDate(val);
+  if(typeof val === 'number'){
+    const d = XLSX.SSF.parse_date_code(val);
+    if(d) return `${String(d.d).padStart(2,'0')}/${String(d.m).padStart(2,'0')}/${d.y}`;
+  }
+  const s = String(val).trim();
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if(m) return `${m[1].padStart(2,'0')}/${m[2].padStart(2,'0')}/${m[3]}`;
+  const m2 = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if(m2) return `${m2[3].padStart(2,'0')}/${m2[2].padStart(2,'0')}/${m2[1]}`;
+  return s.slice(0,10) || 'Unknown';
+}
+function fmtDate(d){
+  return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;
+}
+
+function processRows(rows, fname){
+  if(!rows.length){ showError('The file has no data rows.'); return; }
+
+  const orderKey = findKey(rows[0], ['Order No','OrderNo','Order Number']);
+  const dateKey = findKey(rows[0], ['OrderDate','Order Date','Date']);
+  const externKey = findKey(rows[0], ['ExternOrderNo','Extern Order No','External Order No']);
+  const statusKey = findKey(rows[0], ['Status','Order Status']);
+
+  if(!orderKey || !dateKey){
+    showError(`Couldn't find required columns. Found: ${Object.keys(rows[0]).join(', ')}. Need at least an Order No and OrderDate column.`);
+    return;
+  }
+
+  const rawCount = rows.length;
+  const seenExtern = new Set();
+  const clean = [];
+  let excludedG = 0;
+  rows.forEach(r=>{
+    const ord = String(r[orderKey]).trim();
+    const extern = externKey ? String(r[externKey]).trim() : '';
+    if(!ord) return;
+    if(extern.toUpperCase().startsWith('G')){ excludedG++; return; }        // Rule 3
+    if(!extern || seenExtern.has(extern)) return;                          // Rule 1: dedupe on ExternOrderNo
+    seenExtern.add(extern);
+    clean.push({
+      order: ord,
+      extern: extern,
+      dateRaw: r[dateKey],
+      dateStr: toDateStr(r[dateKey]),
+      status: statusKey ? r[statusKey] : '',
+      brand: ord.toUpperCase().startsWith('M1') ? 'Maya' : 'Shrus'          // Rule 2: M1 = Maya, rest (M0, S0, etc) = Shrus
+    });
+    clean[clean.length-1].group = statusGroup(clean[clean.length-1].status);
+  });
+
+  renderResults(clean, rawCount, fname, excludedG);
+}
+
+let CLEAN = [];
+
+function renderResults(clean, rawCount, fname, excludedG){
+  CLEAN = clean;
+  document.getElementById('uploadStage').style.display='none';
+  document.getElementById('results').style.display='block';
+  document.getElementById('fileNameTop').textContent = fname;
+
+  const total = clean.length;
+  const maya = clean.filter(d=>d.brand==='Maya').length;
+  const shrus = total - maya;
+
+  document.getElementById('stTotal').textContent = total.toLocaleString();
+  document.getElementById('stMaya').textContent = maya.toLocaleString();
+  document.getElementById('stShrus').textContent = shrus.toLocaleString();
+  document.getElementById('stDup').textContent = (rawCount-total-excludedG).toLocaleString();
+  document.getElementById('stExcl').textContent = excludedG.toLocaleString();
+
+  // populate status filter
+  const sf = document.getElementById('statusFilter');
+  sf.innerHTML = '<option value="">All Status</option>';
+  const statuses = [...new Set(clean.map(d=>d.status).filter(Boolean))].sort();
+  statuses.forEach(s=>{
+    const o = document.createElement('option'); o.value=s; o.textContent=s; sf.appendChild(o);
+  });
+  sf.onchange = ()=>renderDateChart(sf.value);
+
+  buildStatusChart(clean);
+  buildGroupSummary(clean);
+  renderDateChart('');
+  renderLog(clean);
+}
+
+function buildGroupSummary(clean){
+  const completed = clean.filter(d=>d.group==='Overall Completed').length;
+  const pending = clean.filter(d=>d.group==='Pending').length;
+  const other = clean.filter(d=>d.group==='Other').length;
+  document.getElementById('stCompleted').textContent = completed.toLocaleString();
+  document.getElementById('stPending').textContent = pending.toLocaleString();
+  document.getElementById('stOther').textContent = other.toLocaleString();
+
+  const byGroup = {};
+  clean.forEach(d=>{
+    byGroup[d.group] = byGroup[d.group] || {Maya:0, Shrus:0};
+    byGroup[d.group][d.brand]++;
+  });
+  const order = ['Overall Completed','Pending','Other'];
+  const entries = order.filter(g=>byGroup[g]).map(g=>[g,byGroup[g]]);
+  const max = Math.max(1, ...entries.map(([,v])=>v.Maya+v.Shrus));
+  const el = document.getElementById('groupChart');
+  el.innerHTML = '';
+  entries.forEach(([g,v])=>{
+    const tot = v.Maya+v.Shrus;
+    const row = document.createElement('div');
+    row.className='chart-row';
+    row.innerHTML = `
+      <div class="name">${g}</div>
+      <div class="track">
+        <div class="seg maya" style="width:${(v.Maya/max*100).toFixed(1)}%"></div>
+        <div class="seg shrus" style="width:${(v.Shrus/max*100).toFixed(1)}%"></div>
+      </div>
+      <div class="count">${tot}</div>`;
+    el.appendChild(row);
+  });
+}
+
+function buildStatusChart(clean){
+  const byStatus = {};
+  clean.forEach(d=>{
+    const s = d.status || 'Unknown';
+    byStatus[s] = byStatus[s] || {Maya:0, Shrus:0};
+    byStatus[s][d.brand]++;
+  });
+  const entries = Object.entries(byStatus).sort((a,b)=>(b[1].Maya+b[1].Shrus)-(a[1].Maya+a[1].Shrus));
+  const max = Math.max(...entries.map(([,v])=>v.Maya+v.Shrus));
+  const el = document.getElementById('statusChart');
+  el.innerHTML = '';
+  entries.forEach(([status, v])=>{
+    const tot = v.Maya+v.Shrus;
+    const cls = statusClass[status] || 'st-other';
+    const row = document.createElement('div');
+    row.className='chart-row';
+    row.innerHTML = `
+      <div class="name"><span class="status-dot ${cls}"></span>${status}</div>
+      <div class="track">
+        <div class="seg maya" style="width:${(v.Maya/max*100).toFixed(1)}%"></div>
+        <div class="seg shrus" style="width:${(v.Shrus/max*100).toFixed(1)}%"></div>
+      </div>
+      <div class="count">${tot}</div>`;
+    el.appendChild(row);
+  });
+}
+
+function renderDateChart(statusFilter){
+  const rows = statusFilter ? CLEAN.filter(d=>d.status===statusFilter) : CLEAN;
+  const byDate = {};
+  rows.forEach(d=>{
+    byDate[d.dateStr] = byDate[d.dateStr] || {Maya:0, Shrus:0};
+    byDate[d.dateStr][d.brand]++;
+  });
+  const dateEntries = Object.entries(byDate).sort((a,b)=>{
+    const pa = a[0].split('/').reverse().join('-');
+    const pb = b[0].split('/').reverse().join('-');
+    return pa.localeCompare(pb);
+  });
+  const max = Math.max(1, ...dateEntries.map(([,v])=>v.Maya+v.Shrus));
+
+  const chartEl = document.getElementById('dateChart');
+  chartEl.innerHTML = '';
+  if(!dateEntries.length){
+    chartEl.innerHTML = '<div class="sub">No orders for this status.</div>';
+  }
+  dateEntries.forEach(([date, v])=>{
+    const tot = v.Maya+v.Shrus;
+    const row = document.createElement('div');
+    row.className='chart-row';
+    row.innerHTML = `
+      <div class="name">${date}</div>
+      <div class="track">
+        <div class="seg maya" style="width:${(v.Maya/max*100).toFixed(1)}%"></div>
+        <div class="seg shrus" style="width:${(v.Shrus/max*100).toFixed(1)}%"></div>
+      </div>
+      <div class="count">${tot}</div>`;
+    chartEl.appendChild(row);
+  });
+
+  const tbody = document.getElementById('dateTbody');
+  tbody.innerHTML = dateEntries.map(([date,v])=>`
+    <tr>
+      <td>${date}</td>
+      <td><span class="badge b-maya">${v.Maya}</span></td>
+      <td><span class="badge b-shrus">${v.Shrus}</span></td>
+      <td>${v.Maya+v.Shrus}</td>
+    </tr>`).join('');
+}
+
+function renderLog(clean){
+  const sorted = [...clean].sort((a,b)=>{
+    const pa = a.dateStr.split('/').reverse().join('-');
+    const pb = b.dateStr.split('/').reverse().join('-');
+    return pb.localeCompare(pa);
+  });
+  const tbody = document.getElementById('logTbody');
+  tbody.innerHTML = sorted.slice(0,500).map(d=>{
+    const cls = statusClass[d.status] || 'st-other';
+    return `<tr>
+      <td>${d.order}</td>
+      <td>${d.extern}</td>
+      <td>${d.dateStr}</td>
+      <td><span class="status-dot ${cls}"></span>${d.status||'Unknown'}</td>
+      <td><span class="badge ${d.brand==='Maya'?'b-maya':'b-shrus'}">${d.brand}</span></td>
+    </tr>`;
+  }).join('');
+  document.getElementById('logCount').textContent =
+    `${sorted.length.toLocaleString()} orders` + (sorted.length>500 ? ' (showing latest 500)' : '');
+}
+</script>
+</body>
+</html>
