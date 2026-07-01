@@ -152,6 +152,28 @@
     </div>
 
     <div class="panel">
+      <h2>Date-wise — Overall Completed vs Pending (by Brand)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th rowspan="2" style="vertical-align:bottom;">Order Date</th>
+              <th colspan="3" style="text-align:center; color:var(--green);">Overall Completed</th>
+              <th colspan="3" style="text-align:center; color:var(--amber);">Pending</th>
+              <th rowspan="2" style="vertical-align:bottom;">Other</th>
+              <th rowspan="2" style="vertical-align:bottom;">Total</th>
+            </tr>
+            <tr>
+              <th style="color:var(--maya);">Maya</th><th style="color:var(--shrus);">Shrus</th><th>Total</th>
+              <th style="color:var(--maya);">Maya</th><th style="color:var(--shrus);">Shrus</th><th>Total</th>
+            </tr>
+          </thead>
+          <tbody id="dateGroupTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
       <h2>Order Log</h2>
       <div class="table-wrap">
         <div class="log-scroll">
@@ -325,7 +347,43 @@ function renderResults(clean, rawCount, fname, excludedG){
   buildStatusChart(clean);
   buildGroupSummary(clean);
   renderDateChart('');
+  renderDateGroupTable(clean);
   renderLog(clean);
+}
+
+function renderDateGroupTable(clean){
+  const byDate = {};
+  clean.forEach(d=>{
+    byDate[d.dateStr] = byDate[d.dateStr] || {
+      compMaya:0, compShrus:0, pendMaya:0, pendShrus:0, other:0
+    };
+    const row = byDate[d.dateStr];
+    if(d.group==='Overall Completed'){ d.brand==='Maya' ? row.compMaya++ : row.compShrus++; }
+    else if(d.group==='Pending'){ d.brand==='Maya' ? row.pendMaya++ : row.pendShrus++; }
+    else { row.other++; }
+  });
+  const dateEntries = Object.entries(byDate).sort((a,b)=>{
+    const pa = a[0].split('/').reverse().join('-');
+    const pb = b[0].split('/').reverse().join('-');
+    return pa.localeCompare(pb);
+  });
+  const tbody = document.getElementById('dateGroupTbody');
+  tbody.innerHTML = dateEntries.map(([date,v])=>{
+    const compTotal = v.compMaya + v.compShrus;
+    const pendTotal = v.pendMaya + v.pendShrus;
+    const grandTotal = compTotal + pendTotal + v.other;
+    return `<tr>
+      <td>${date}</td>
+      <td style="color:var(--maya);">${v.compMaya}</td>
+      <td style="color:var(--shrus);">${v.compShrus}</td>
+      <td style="color:var(--green);">${compTotal}</td>
+      <td style="color:var(--maya);">${v.pendMaya}</td>
+      <td style="color:var(--shrus);">${v.pendShrus}</td>
+      <td style="color:var(--amber);">${pendTotal}</td>
+      <td style="color:var(--ink-dim);">${v.other}</td>
+      <td>${grandTotal}</td>
+    </tr>`;
+  }).join('');
 }
 
 function buildGroupSummary(clean){
